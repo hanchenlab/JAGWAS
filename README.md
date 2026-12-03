@@ -7,16 +7,16 @@ Current version: 1.0.4
 ## Quick Installation 
 
 Option 1: Use the binary executable file for Linux
-* Download the binary executable JAGWAS from the main directory or run the following line of code:
+* The static Linux binary of each version (JAGWAS_&lt;version&gt;_OpenBLAS) is attached to its release on the [Releases](https://github.com/hanchenlab/JAGWAS/releases) page. To run the examples below, clone the repository and save the binary in it as JAGWAS:
 ```
 git clone https://github.com/hanchenlab/JAGWAS
 cd JAGWAS
+wget -O JAGWAS https://github.com/hanchenlab/JAGWAS/releases/download/v1.0.4/JAGWAS_1.0.4_OpenBLAS
 ```
 Then change the permission:
 ```
 chmod a+x JAGWAS
 ```
-The binary in the main directory was built from version 1.0.3. To use the `--cond_cutoff` option added in version 1.0.4, build JAGWAS from the source code (Option 2).
 
 Option 2: Build JAGWAS Library Dependencies  
    * C++11 compiler or later 
@@ -28,7 +28,7 @@ Then build JAGWAS with the makefile in src/, which writes the executable src/JAG
 cd JAGWAS/src
 make
 ```
-If the Armadillo headers or the BLAS/LAPACK library are not on the default paths, give their folders, e.g. `make ARMA_INC=/path/to/armadillo/include BLAS_DIR=/path/to/OpenBLAS`. OpenBLAS is used by default; for another BLAS/LAPACK library set LAPACK_LIBS, e.g. `make LAPACK_LIBS="-llapack -lblas"`. `make STATIC=1` builds a static executable like the one in the main directory.
+If the Armadillo headers or the BLAS/LAPACK library are not on the default paths, give their folders, e.g. `make ARMA_INC=/path/to/armadillo/include BLAS_DIR=/path/to/OpenBLAS`. OpenBLAS is used by default; for another BLAS/LAPACK library set LAPACK_LIBS, e.g. `make LAPACK_LIBS="-llapack -lblas"`. `make STATIC=1` builds a static executable like the released one.
 <br />
 <br />
 
@@ -175,6 +175,7 @@ CHR	SNP	POS	A1	A2	N	AF1	P
 * Add the option --cond_cutoff (default 1e5) for singular or nearly singular correlation matrices. JAGWAS now computes the condition number of the correlation matrix. If it exceeds the cut-off, JAGWAS uses the Moore-Penrose generalized inverse instead of the standard inverse: eigenvalues smaller than the largest eigenvalue divided by the cut-off are set to zero, and the test has as many degrees of freedom as eigenvalues kept. A singular matrix no longer stops the program. Matrices with a condition number at or below the cut-off are inverted as before, so their results are unchanged.
 * Print the condition number of the correlation matrix, the inverse used and the degrees of freedom.
 * Stop with a message (exit code 1) if the correlation matrix cannot be read, or if its size does not match the number of summary statistics files.
+* The binary is no longer kept in the repository; the static Linux binary is attached to each release on the Releases page.
 
 [Version 1.0.3] - Oct 27, 2026:
 * Fix the p-value for an odd number of phenotypes (thanks to: Dr. Bingshan Li). The gamma shape was computed with integer division (dim/2), so an odd number k of phenotypes was tested against a chi-square distribution with k-1 degrees of freedom, and a single phenotype gave P = 0. Results for an even number of phenotypes are unchanged. 

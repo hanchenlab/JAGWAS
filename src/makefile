@@ -6,7 +6,7 @@
 #
 #   make ARMA_INC=/opt/armadillo/include         Armadillo headers not on the default path
 #   make LAPACK_LIBS="-llapack -lblas"           reference BLAS/LAPACK instead of OpenBLAS
-#   make STATIC=1 BLAS_DIR=/path/to/OpenBLAS     static binary, like the one in the repository
+#   make STATIC=1 BLAS_DIR=/path/to/OpenBLAS     static binary, like the released one
 
 # folder with the header file 'armadillo', if it is not on the default include path
 ARMA_INC =
