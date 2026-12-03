@@ -7,7 +7,7 @@ Current version: 1.0.4
 ## Quick Installation 
 
 Option 1: Use the binary executable file for Linux
-* The static Linux binary of each version (JAGWAS_&lt;version&gt;_OpenBLAS) is attached to its release on the [Releases](https://github.com/hanchenlab/JAGWAS/releases) page. To run the examples below, clone the repository and save the binary in it as JAGWAS:
+* The static Linux binary is attached to its release on the [Releases](https://github.com/hanchenlab/JAGWAS/releases) page. To run the examples below, clone the repository and save the binary in it as JAGWAS:
 ```
 git clone https://github.com/hanchenlab/JAGWAS
 cd JAGWAS
