@@ -9,6 +9,7 @@
 #include <armadillo>
 #include <cstdlib> 
 #include <map>
+#include <stdexcept>
 
 // Dependencies for the log10P option
 #include <pgamma.c>
@@ -36,7 +37,44 @@ void checkZscoreColumns(const std::vector<std::string>& data, const std::string&
 }
 
 
-void processFiles(const std::string& outputPath, const std::string& Cor_M, int nrow , double MAF, bool score_test, bool Beta_se , bool logP, std::string delimiter, const std::vector<std::string>& fileNames) {
+// Inverse of the correlation matrix and the degrees of freedom of the chi-square test.
+// The condition number is the largest eigenvalue divided by the smallest. If it is at most cond_cutoff,
+// the standard inverse is used, as in earlier versions. Otherwise the Moore-Penrose generalized inverse
+// is used: eigenvalues smaller than the largest eigenvalue divided by cond_cutoff are set to zero, and
+// the degrees of freedom are the number of eigenvalues kept.
+void invertCorrelation(const arma::mat& cor, double cond_cutoff, arma::mat& cor_i, double& df) {
+    arma::vec eigval;
+    arma::mat eigvec;
+    if (!arma::eig_sym(eigval, eigvec, cor)) {
+        std::cerr << "Error: the eigendecomposition of the correlation matrix failed." << std::endl;
+        std::exit(1);
+    }
+    double lmax = eigval.max();
+    double lmin = eigval.min();
+    double cond = (lmin > 0) ? lmax / lmin : arma::datum::inf;
+    if (cond <= cond_cutoff) {
+        cor_i = arma::inv(cor);
+        df = cor.n_rows;
+        std::cout << "Correlation matrix: " << cor.n_rows << " phenotypes, condition number " << cond
+                  << " (cut-off " << cond_cutoff << "). Using the standard inverse; degrees of freedom: "
+                  << df << "." << std::endl;
+        return;
+    }
+    double tol = lmax / cond_cutoff;
+    arma::uvec keep = arma::find(eigval >= tol);
+    arma::mat vecs = eigvec.cols(keep);
+    arma::vec inv_vals = 1.0 / eigval.elem(keep);
+    cor_i = vecs * arma::diagmat(inv_vals) * vecs.t();
+    df = keep.n_elem;
+    std::cout << "Correlation matrix: " << cor.n_rows << " phenotypes, condition number " << cond
+              << " (cut-off " << cond_cutoff << "). Using the Moore-Penrose generalized inverse: "
+              << (cor.n_rows - keep.n_elem) << " of the " << cor.n_rows << " eigenvalues are below " << tol
+              << " (the largest eigenvalue divided by the cut-off) and set to zero; degrees of freedom: "
+              << df << "." << std::endl;
+}
+
+
+void processFiles(const std::string& outputPath, const std::string& Cor_M, int nrow , double MAF, bool score_test, bool Beta_se , bool logP, std::string delimiter, const std::vector<std::string>& fileNames, double cond_cutoff) {
  
     int nline = nrow;
     double AF;
@@ -82,8 +120,16 @@ if ((delimiter[0] == '\\' && delimiter[1] == 't') || delimiter[0] == 't') {
    
     if (!cor.load(Cor_M, arma::auto_detect)) {
         std::cerr << "Error loading the matrix from file." << std::endl;
+        std::exit(1);
     }
-    arma::mat cor_i = inv(cor);
+    if (cor.n_rows != dim || cor.n_cols != dim) {
+        std::cerr << "Error: the correlation matrix is " << cor.n_rows << " x " << cor.n_cols << ", but "
+                  << dim << " summary statistics files were given." << std::endl;
+        std::exit(1);
+    }
+    arma::mat cor_i;
+    double df = dim;
+    invertCorrelation(cor, cond_cutoff, cor_i, df);
 
     int p = 0;
 
@@ -154,7 +200,7 @@ while (std::getline(file_handles[0], line)) {
    arma::mat zt = trans(z);
    arma::mat chisq = z * cor_i * zt;
    double chisqs = chisq(0,0);
-   double pValue = pgamma(chisqs/4, dim/2.0, 0.5, 0, logP);
+   double pValue = pgamma(chisqs/4, df/2.0, 0.5, 0, logP);
    if (logP == true) {
    pValue = pValue*(1/log(10));      
    }
@@ -248,7 +294,7 @@ else {
    arma::mat zt = trans(z);
    arma::mat chisq = z * cor_i * zt;
    double chisqs = chisq(0,0);
-   double pValue = pgamma(chisqs/4, dim/2.0, 0.5, 0, logP);
+   double pValue = pgamma(chisqs/4, df/2.0, 0.5, 0, logP);
    if (logP == true) {
    pValue = pValue*(1/log(10));      
    }
@@ -335,7 +381,7 @@ if (Beta_se == true) {
    arma::mat zt = trans(z);
    arma::mat chisq = z * cor_i * zt;
    double chisqs = chisq(0,0);
-   double pValue = pgamma(chisqs/4, dim/2.0, 0.5, 0, logP);
+   double pValue = pgamma(chisqs/4, df/2.0, 0.5, 0, logP);
    if (logP == true) {
    pValue = pValue*(1/log(10));      
    }
@@ -386,6 +432,10 @@ int main(int argc, char* argv[]) {
         {"--delim", false},
         {"--fileNames", false}
     };
+    // optional arguments and their default values
+    std::map<std::string, std::string> optionalArgs {
+        {"--cond_cutoff", "1e5"}
+    };
     std::vector<std::string> fileNames;
     
 
@@ -396,7 +446,14 @@ for (int i = 1; i < argc; ++i) {
 
         if (arg.substr(0, 2) == "--") {
             // Check if the argument is known
-            if (knownArgs.find(arg) != knownArgs.end()) {
+            if (optionalArgs.find(arg) != optionalArgs.end()) {
+                if (i + 1 < argc && std::string(argv[i + 1]).substr(0, 2) != "--") {
+                    optionalArgs[arg] = argv[++i];
+                } else {
+                    std::cerr << "Value for " << arg << " not specified." << std::endl;
+                    return 1;
+                }
+            } else if (knownArgs.find(arg) != knownArgs.end()) {
                 if (arg == "--fileNames") {
                     // every value up to the next option is a file name
                     while (i + 1 < argc && std::string(argv[i + 1]).substr(0, 2) != "--") {
@@ -448,9 +505,25 @@ for (int i = 1; i < argc; ++i) {
     bool beta_se = std::stoi(cmdArgs["--beta_se"]) != 0;
     bool logP = std::stoi(cmdArgs["--logP"]) != 0;
     std::string delimiter(cmdArgs["--delim"]);
+    // condition-number cut-off: a number of at least 1, or inf to always use the standard inverse
+    double cond_cutoff = 0;
+    try {
+        std::size_t used = 0;
+        cond_cutoff = std::stod(optionalArgs["--cond_cutoff"], &used);
+        if (used != optionalArgs["--cond_cutoff"].size()) {
+            throw std::invalid_argument("trailing characters");
+        }
+    } catch (const std::exception&) {
+        cond_cutoff = 0;
+    }
+    if (!(cond_cutoff >= 1)) {
+        std::cerr << "Invalid value for --cond_cutoff: " << optionalArgs["--cond_cutoff"]
+                  << ". Give a number of at least 1, e.g. 1e5, or inf to always use the standard inverse." << std::endl;
+        return 1;
+    }
     
 
-    processFiles(outputFilePath, cor_m, nrow,  MAF, score_test, beta_se, logP, delimiter, fileNames);
+    processFiles(outputFilePath, cor_m, nrow,  MAF, score_test, beta_se, logP, delimiter, fileNames, cond_cutoff);
     return 0;
 
 }
